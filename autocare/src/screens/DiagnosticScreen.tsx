@@ -181,7 +181,6 @@ export default function DiagnosticScreen() {
         <View style={{ width: 36 }} />
       </View>
 
-      {/* ── Ảnh xe + circle */}
       <View style={s.carSection}>
         <View style={s.carWrap}>
           <Image source={carImage} style={s.carImg} resizeMode="contain" />
@@ -193,7 +192,6 @@ export default function DiagnosticScreen() {
         </View>
       </View>
 
-      {/* ── Danh sách linh kiện */}
       <View style={s.partsSection}>
         <Text style={s.sectionTitle}>Dữ liệu chẩn đoán</Text>
         {visibleParts.map((p, i) => (

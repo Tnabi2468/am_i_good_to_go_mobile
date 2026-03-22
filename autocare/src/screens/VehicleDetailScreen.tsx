@@ -102,7 +102,6 @@ export default function VehicleDetailScreen() {
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const { vehicleId } = route.params;
 
-    // Lấy từ cache React Query — không gọi API mới
     const { data: detail, isLoading } = useVehicleDetail(vehicleId);
 
     const overdueCount = detail?.parts?.filter((p) => p.isOverdue).length ?? 0;
@@ -157,7 +156,6 @@ export default function VehicleDetailScreen() {
                     </View>
                 </View>
 
-                {/* Danh sách linh kiện */}
                 <Text style={s.sectionTitle}>Chi tiết linh kiện</Text>
                 {detail?.parts?.map((part) => (
                     <PartCard key={part.partId} part={part} />

@@ -83,7 +83,7 @@ function CarSlide({ vehicle }: { vehicle: Vehicle }) {
   );
 }
 
-// ── Dropdown chọn xe ─────────────────────────────────────────
+
 function VehicleDropdown({
   vehicles,
   selected,
@@ -195,13 +195,10 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* ── XE + VÍ ────────────────────────────────────── */}
         <View style={s.vehicleRow}>
 
-          {/* Khối xe */}
           <View style={s.vehicleCard}>
 
-            {/* Badge cảnh báo góc trên phải */}
             {overdueCount > 0 && (
               <View style={s.cardWarningBadge}>
                 <MaterialCommunityIcons name="alert" size={18} color="#fff" />
@@ -215,7 +212,6 @@ export default function HomeScreen() {
               <MaterialCommunityIcons name="chevron-down" size={14} color="#1A1A1A" />
             </Pressable>
 
-            {/* FlatList ngang — swipe đổi xe */}
             <FlatList
               ref={flatRef}
               data={vehicles}
