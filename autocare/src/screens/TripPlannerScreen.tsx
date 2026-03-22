@@ -1,22 +1,28 @@
 import {
-  ActivityIndicator, Pressable, ScrollView,
-  StyleSheet, Text, View,
+  FlatList, Pressable, ScrollView, StyleSheet,
+  Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import MapView, { Polyline, Marker, PROVIDER_GOOGLE } from 'react-native-maps';
+import MapView, { Polyline, Marker } from 'react-native-maps';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useRef, useState, useEffect } from 'react';
-import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
+import { useRef, useState, useEffect, useCallback } from 'react';
 
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { useVehicleStore } from '../store/useVehicleStore';
 import { apiClient } from '../services/apiClient';
 
-// ⚠️ Thay bằng Google API key của bạn
-// Bật 2 API: Directions API + Places API
-const GOOGLE_API_KEY = 'YOUR_GOOGLE_API_KEY';
+// Không cần API key — OSRM + Nominatim hoàn toàn miễn phí
+
+interface Coord { lat: number; lng: number; }
+
+interface NominatimResult {
+  place_id: string;
+  display_name: string;
+  lat: string;
+  lon: string;
+}
 
 interface PartTripHealth {
   partId: number;
@@ -37,13 +43,28 @@ interface TripResult {
   destinationCoord: { latitude: number; longitude: number };
 }
 
+// ── Decode OSRM polyline (cùng format Google) ─────────────────
+function decodePolyline(encoded: string): { latitude: number; longitude: number }[] {
+  const poly: { latitude: number; longitude: number }[] = [];
+  let index = 0, lat = 0, lng = 0;
+  while (index < encoded.length) {
+    let b, shift = 0, result = 0;
+    do { b = encoded.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    lat += result & 1 ? ~(result >> 1) : result >> 1;
+    shift = 0; result = 0;
+    do { b = encoded.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    lng += result & 1 ? ~(result >> 1) : result >> 1;
+    poly.push({ latitude: lat / 1e5, longitude: lng / 1e5 });
+  }
+  return poly;
+}
+
 // ── Circle progress ───────────────────────────────────────────
 function CircleProgress({ percent }: { percent: number }) {
-  const rotation = (percent / 100) * 360;
   return (
     <View style={cp.wrap}>
       <View style={cp.track}>
-        <View style={[cp.fill, { transform: [{ rotate: `${rotation}deg` }] }]} />
+        <View style={[cp.fill, { transform: [{ rotate: `${(percent / 100) * 360}deg` }] }]} />
       </View>
       <Text style={cp.pct}>{Math.round(percent)}%</Text>
     </View>
@@ -87,31 +108,115 @@ const pw = StyleSheet.create({
   sub:  { fontSize: 12, color: '#6B7280', marginTop: 2 },
 });
 
-// ── Decode Google polyline ────────────────────────────────────
-function decodePolyline(encoded: string): { latitude: number; longitude: number }[] {
-  const poly: { latitude: number; longitude: number }[] = [];
-  let index = 0, lat = 0, lng = 0;
-  while (index < encoded.length) {
-    let b, shift = 0, result = 0;
-    do { b = encoded.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
-    lat += result & 1 ? ~(result >> 1) : result >> 1;
-    shift = 0; result = 0;
-    do { b = encoded.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
-    lng += result & 1 ? ~(result >> 1) : result >> 1;
-    poly.push({ latitude: lat / 1e5, longitude: lng / 1e5 });
-  }
-  return poly;
+// ── Nominatim search input + dropdown ────────────────────────
+function PlaceInput({
+  placeholder,
+  value,
+  dotColor,
+  onSelect,
+}: {
+  placeholder: string;
+  value: string;
+  dotColor: string;
+  onSelect: (label: string, coord: Coord) => void;
+}) {
+  const [text, setText]           = useState(value);
+  const [results, setResults]     = useState<NominatimResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const debounceRef               = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const search = useCallback((q: string) => {
+    if (q.length < 3) { setResults([]); return; }
+    setSearching(true);
+    const url =
+      `https://nominatim.openstreetmap.org/search` +
+      `?q=${encodeURIComponent(q)}` +
+      `&format=json&countrycodes=vn&limit=5&addressdetails=0`;
+
+    fetch(url, { headers: { 'User-Agent': 'AutoCareApp/1.0' } })
+      .then((r) => r.json())
+      .then((data: NominatimResult[]) => setResults(data))
+      .catch(() => setResults([]))
+      .finally(() => setSearching(false));
+  }, []);
+
+  const onChangeText = (t: string) => {
+    setText(t);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => search(t), 400);
+  };
+
+  const onPick = (item: NominatimResult) => {
+    const parts = item.display_name.split(', ');
+    const label = parts.slice(0, 2).join(', ');
+    setText(label);
+    setResults([]);
+    onSelect(item.display_name, { lat: parseFloat(item.lat), lng: parseFloat(item.lon) });
+  };
+
+  return (
+    <View>
+      <View style={pi.row}>
+        <View style={[pi.dot, { backgroundColor: dotColor }]} />
+        <TextInput
+          style={pi.input}
+          value={text}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor="#9CA3AF"
+        />
+        {searching && (
+          <MaterialCommunityIcons name="loading" size={16} color="#9CA3AF" />
+        )}
+      </View>
+
+      {results.length > 0 && (
+        <View style={pi.dropdown}>
+          <FlatList
+            data={results}
+            keyExtractor={(item) => item.place_id}
+            keyboardShouldPersistTaps="handled"
+            renderItem={({ item }) => {
+              const parts = item.display_name.split(', ');
+              const main  = parts[0];
+              const sub   = parts.slice(1, 3).join(', ');
+              return (
+                <Pressable
+                  style={({ pressed }) => [pi.item, pressed && { backgroundColor: '#F9FAFB' }]}
+                  onPress={() => onPick(item)}>
+                  <MaterialCommunityIcons name="map-marker-outline" size={16} color="#9CA3AF" />
+                  <View style={pi.itemText}>
+                    <Text style={pi.itemMain} numberOfLines={1}>{main}</Text>
+                    {sub ? <Text style={pi.itemSub} numberOfLines={1}>{sub}</Text> : null}
+                  </View>
+                </Pressable>
+              );
+            }}
+          />
+        </View>
+      )}
+    </View>
+  );
 }
+
+const pi = StyleSheet.create({
+  row:      { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 4 },
+  dot:      { width: 10, height: 10, borderRadius: 5, flexShrink: 0 },
+  input:    { flex: 1, fontSize: 14, color: '#111827', height: 44 },
+  dropdown: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', marginHorizontal: 8, marginBottom: 4, overflow: 'hidden', elevation: 4 },
+  item:     { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F9FAFB' },
+  itemText: { flex: 1 },
+  itemMain: { fontSize: 13, fontWeight: '600', color: '#111827' },
+  itemSub:  { fontSize: 11, color: '#9CA3AF', marginTop: 1 },
+});
 
 // ── Main Screen ───────────────────────────────────────────────
 export default function TripPlannerScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const selected   = useVehicleStore((s) => s.selectedVehicle);
 
-  // Dùng tọa độ thực thay vì text "Vị trí của tôi"
-  const [originCoord, setOriginCoord] = useState<{lat: number; lng: number} | null>(null);
-  const [originLabel, setOriginLabel] = useState('Vị trí của tôi');
-  const [destCoord,   setDestCoord]   = useState<{lat: number; lng: number} | null>(null);
+  const [originCoord, setOriginCoord] = useState<Coord | null>(null);
+  const [destCoord,   setDestCoord]   = useState<Coord | null>(null);
   const [destLabel,   setDestLabel]   = useState('');
 
   const [phase,      setPhase]      = useState<'input' | 'loading' | 'result'>('input');
@@ -122,52 +227,49 @@ export default function TripPlannerScreen() {
   const mapRef = useRef<MapView>(null);
 
   const handleAnalyze = async () => {
-    if (!destCoord)  { setError('Vui lòng chọn điểm đến từ gợi ý'); return; }
+    if (!destCoord)    { setError('Vui lòng chọn điểm đến từ gợi ý'); return; }
     if (!selected?.id) { setError('Chưa chọn xe'); return; }
 
     setError('');
     setPhase('loading');
     setLoadingPct(0);
 
-    const totalMs = 2000 + Math.random() * 1000;
-    const interval = 50;
+    const steps = (2000 + Math.random() * 1000) / 50;
     let current = 0;
-    const steps = totalMs / interval;
     const timer = setInterval(() => {
       current++;
       setLoadingPct(Math.min((current / steps) * 100, 95));
       if (current >= steps) clearInterval(timer);
-    }, interval);
+    }, 50);
 
     try {
-      // Origin: dùng tọa độ nếu có, fallback về TP.HCM
-      const originStr = originCoord
-        ? `${originCoord.lat},${originCoord.lng}`
-        : '10.7769,106.7009';  // TP.HCM fallback
+      // Origin fallback: TP.HCM nếu chưa chọn
+      const oLng = originCoord?.lng ?? 106.7009;
+      const oLat = originCoord?.lat ?? 10.7769;
 
-      const destStr = `${destCoord.lat},${destCoord.lng}`;
+      // ── 1. OSRM — miễn phí, không cần key ───────────────────
+      const osrmUrl =
+        `https://router.project-osrm.org/route/v1/driving/` +
+        `${oLng},${oLat};${destCoord.lng},${destCoord.lat}` +
+        `?overview=full&geometries=polyline`;
 
-      // Gọi Google Directions API với tọa độ thay vì text
-      const url =
-        `https://maps.googleapis.com/maps/api/directions/json` +
-        `?origin=${originStr}` +
-        `&destination=${destStr}` +
-        `&key=${GOOGLE_API_KEY}` +
-        `&language=vi`;
+      const osrmRes  = await fetch(osrmUrl);
+      const osrmData = await osrmRes.json();
 
-      const gRes  = await fetch(url);
-      const gData = await gRes.json();
-
-      if (gData.status !== 'OK') {
-        throw new Error(`Google API: ${gData.status} — ${gData.error_message ?? 'Không tìm thấy tuyến đường'}`);
+      if (osrmData.code !== 'Ok' || !osrmData.routes?.length) {
+        throw new Error('Không tìm được tuyến đường. Thử lại với địa điểm khác.');
       }
 
-      const leg          = gData.routes[0].legs[0];
-      const distanceKm   = leg.distance.value / 1000;
-      const durationText = leg.duration.text;
-      const polylineCoords = decodePolyline(gData.routes[0].overview_polyline.points);
+      const route        = osrmData.routes[0];
+      const distanceKm   = route.distance / 1000;
+      const totalMin     = Math.round(route.duration / 60);
+      const durationText = totalMin >= 60
+        ? `${Math.floor(totalMin / 60)} giờ ${totalMin % 60} phút`
+        : `${totalMin} phút`;
 
-      // Gọi BE analyze
+      const polylineCoords = decodePolyline(route.geometry);
+
+      // ── 2. Gọi BE analyze ────────────────────────────────────
       const beRes  = await apiClient.post('/api/v1/trips/analyze', {
         vehicleId:   selected.id,
         distanceKm,
@@ -182,11 +284,10 @@ export default function TripPlannerScreen() {
         setResult({
           distanceKm,
           durationText,
-          parts:            beData.parts,
-          warningCount:     beData.warningCount,
+          parts:            beData.parts ?? [],
+          warningCount:     beData.warningCount ?? 0,
           polylineCoords,
-          destinationCoord: destCoord ? { latitude: destCoord.lat, longitude: destCoord.lng }
-                                      : { latitude: 10.7769, longitude: 106.7009 },
+          destinationCoord: { latitude: destCoord.lat, longitude: destCoord.lng },
         });
         setPhase('result');
       }, 400);
@@ -209,10 +310,18 @@ export default function TripPlannerScreen() {
     }
   }, [phase, result]);
 
+  const resetForm = () => {
+    setPhase('input');
+    setResult(null);
+    setDestCoord(null);
+    setDestLabel('');
+    setError('');
+  };
+
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
 
-      {/* Header */}
+      {/* ── Header ─────────────────────────────────────────── */}
       <View style={s.header}>
         <Pressable style={s.backBtn} onPress={() => navigation.goBack()}>
           <MaterialCommunityIcons name="chevron-left" size={28} color="#1A1A1A" />
@@ -221,70 +330,25 @@ export default function TripPlannerScreen() {
         <View style={{ width: 36 }} />
       </View>
 
-      {/* Input box — Google Places Autocomplete */}
+      {/* ── Input box ──────────────────────────────────────── */}
       <View style={s.inputBox}>
-
-        {/* Điểm xuất phát */}
-        <GooglePlacesAutocomplete
+        <PlaceInput
           placeholder="Điểm xuất phát"
-          fetchDetails
-          query={{ key: GOOGLE_API_KEY, language: 'vi' }}
-          onPress={(data, details) => {
-            setOriginLabel(data.description);
-            if (details?.geometry?.location) {
-              setOriginCoord({
-                lat: details.geometry.location.lat,
-                lng: details.geometry.location.lng,
-              });
-            }
-          }}
-          textInputProps={{
-            defaultValue: originLabel,
-            placeholderTextColor: '#9CA3AF',
-          }}
-          styles={{
-            textInput:   s.placeInput,
-            container:   { flex: 0 },
-            listView:    s.dropdownList,
-            row:         s.dropdownRow,
-            description: s.dropdownText,
-          }}
-          renderLeftButton={() => <View style={s.dotGreen} />}
-          enablePoweredByContainer={false}
+          value="Vị trí của tôi"
+          dotColor="#00C853"
+          onSelect={(_, coord) => setOriginCoord(coord)}
         />
-
         <View style={s.inputDivider} />
-
-        {/* Điểm đến */}
-        <GooglePlacesAutocomplete
+        <PlaceInput
           placeholder="Nhập điểm đến..."
-          fetchDetails
-          query={{ key: GOOGLE_API_KEY, language: 'vi' }}
-          onPress={(data, details) => {
-            setDestLabel(data.description);
-            if (details?.geometry?.location) {
-              setDestCoord({
-                lat: details.geometry.location.lat,
-                lng: details.geometry.location.lng,
-              });
-            }
-          }}
-          textInputProps={{ placeholderTextColor: '#9CA3AF' }}
-          styles={{
-            textInput:   s.placeInput,
-            container:   { flex: 0 },
-            listView:    s.dropdownList,
-            row:         s.dropdownRow,
-            description: s.dropdownText,
-          }}
-          renderLeftButton={() => <View style={s.dotRed} />}
-          enablePoweredByContainer={false}
+          value={destLabel}
+          dotColor="#EF4444"
+          onSelect={(label, coord) => { setDestLabel(label); setDestCoord(coord); }}
         />
-
         {error ? <Text style={s.errorText}>{error}</Text> : null}
       </View>
 
-      {/* Phase: INPUT */}
+      {/* ── Phase: INPUT ───────────────────────────────────── */}
       {phase === 'input' && (
         <Pressable
           style={[s.analyzeBtn, !destCoord && s.analyzeBtnDisabled]}
@@ -293,7 +357,7 @@ export default function TripPlannerScreen() {
         </Pressable>
       )}
 
-      {/* Phase: LOADING */}
+      {/* ── Phase: LOADING ─────────────────────────────────── */}
       {phase === 'loading' && (
         <View style={s.loadingWrap}>
           <View style={s.mapPlaceholder}>
@@ -306,12 +370,12 @@ export default function TripPlannerScreen() {
         </View>
       )}
 
-      {/* Phase: RESULT */}
+      {/* ── Phase: RESULT ──────────────────────────────────── */}
       {phase === 'result' && result && (
         <ScrollView showsVerticalScrollIndicator={false}>
+
           <MapView
             ref={mapRef}
-            provider={PROVIDER_GOOGLE}
             style={s.map}
             initialRegion={{
               latitude:       result.destinationCoord.latitude,
@@ -347,7 +411,7 @@ export default function TripPlannerScreen() {
             <View style={s.warningBanner}>
               <MaterialCommunityIcons name="alert" size={18} color="#F59E0B" />
               <Text style={s.warningBannerText}>
-                {result.warningCount} linh kiện cần chú ý
+                {result.warningCount} linh kiện cần chú ý sau chuyến đi
               </Text>
             </View>
           )}
@@ -356,11 +420,10 @@ export default function TripPlannerScreen() {
             {result.parts.map((p) => <PartWarningRow key={p.partId} part={p} />)}
           </View>
 
-          <Pressable
-            style={s.retryBtn}
-            onPress={() => { setPhase('input'); setResult(null); setDestCoord(null); setDestLabel(''); }}>
+          <Pressable style={s.retryBtn} onPress={resetForm}>
             <Text style={s.retryBtnText}>Nhập lộ trình khác</Text>
           </Pressable>
+
         </ScrollView>
       )}
 
@@ -369,39 +432,33 @@ export default function TripPlannerScreen() {
 }
 
 const s = StyleSheet.create({
-  safe:             { flex: 1, backgroundColor: '#fff' },
-  header:           { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
-  backBtn:          { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  title:            { fontSize: 16, fontWeight: '700', color: '#111827' },
+  safe:              { flex: 1, backgroundColor: '#fff' },
+  header:            { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
+  backBtn:           { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  title:             { fontSize: 16, fontWeight: '700', color: '#111827' },
 
-  inputBox:         { margin: 12, backgroundColor: '#F9FAFB', borderRadius: 16, padding: 8, borderWidth: 1, borderColor: '#E5E7EB' },
-  placeInput:       { fontSize: 14, color: '#111827', backgroundColor: 'transparent', height: 44 },
-  inputDivider:     { height: 1, backgroundColor: '#E5E7EB', marginHorizontal: 4, marginVertical: 2 },
-  dotGreen:         { width: 10, height: 10, borderRadius: 5, backgroundColor: '#00C853', marginTop: 17, marginLeft: 8, marginRight: 4 },
-  dotRed:           { width: 10, height: 10, borderRadius: 5, backgroundColor: '#EF4444', marginTop: 17, marginLeft: 8, marginRight: 4 },
-  dropdownList:     { position: 'absolute', top: 46, left: 0, right: 0, backgroundColor: '#fff', borderRadius: 12, elevation: 4, zIndex: 999 },
-  dropdownRow:      { paddingVertical: 10, paddingHorizontal: 12 },
-  dropdownText:     { fontSize: 13, color: '#111827' },
-  errorText:        { fontSize: 12, color: '#EF4444', paddingHorizontal: 8, paddingBottom: 6 },
+  inputBox:          { margin: 12, backgroundColor: '#F9FAFB', borderRadius: 16, paddingVertical: 4, borderWidth: 1, borderColor: '#E5E7EB', zIndex: 10 },
+  inputDivider:      { height: 1, backgroundColor: '#E5E7EB', marginHorizontal: 12 },
+  errorText:         { fontSize: 12, color: '#EF4444', paddingHorizontal: 14, paddingBottom: 8, marginTop: 4 },
 
-  analyzeBtn:       { margin: 16, backgroundColor: '#00C853', borderRadius: 16, paddingVertical: 14, alignItems: 'center' },
+  analyzeBtn:        { margin: 16, backgroundColor: '#00C853', borderRadius: 16, paddingVertical: 14, alignItems: 'center' },
   analyzeBtnDisabled:{ backgroundColor: '#D1D5DB' },
-  analyzeBtnText:   { color: '#fff', fontWeight: '700', fontSize: 15 },
+  analyzeBtnText:    { color: '#fff', fontWeight: '700', fontSize: 15 },
 
-  loadingWrap:      { flex: 1 },
-  mapPlaceholder:   { flex: 1, backgroundColor: '#F3F4F6', alignItems: 'center', justifyContent: 'center', height: 280 },
-  loadingBottom:    { height: 160, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  loadingLabel:     { fontSize: 14, color: '#6B7280', fontWeight: '500' },
+  loadingWrap:       { flex: 1 },
+  mapPlaceholder:    { height: 280, backgroundColor: '#F3F4F6', alignItems: 'center', justifyContent: 'center' },
+  loadingBottom:     { height: 160, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  loadingLabel:      { fontSize: 14, color: '#6B7280', fontWeight: '500' },
 
-  map:              { height: 280 },
-  statsRow:         { flexDirection: 'row', margin: 12, backgroundColor: '#F9FAFB', borderRadius: 16, padding: 16 },
-  statCard:         { flex: 1, alignItems: 'center', gap: 4 },
-  statDivider:      { width: 1, backgroundColor: '#E5E7EB' },
-  statLabel:        { fontSize: 12, color: '#9CA3AF' },
-  statValue:        { fontSize: 16, fontWeight: '800', color: '#111827' },
-  warningBanner:    { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 8, backgroundColor: '#FFFBEB', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#FDE68A' },
-  warningBannerText:{ fontSize: 14, fontWeight: '600', color: '#92400E' },
-  partsCard:        { margin: 12, backgroundColor: '#fff', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#F3F4F6' },
-  retryBtn:         { margin: 12, borderWidth: 1.5, borderColor: '#E5E7EB', borderRadius: 16, paddingVertical: 12, alignItems: 'center', marginBottom: 40 },
-  retryBtnText:     { fontSize: 14, fontWeight: '600', color: '#374151' },
+  map:               { height: 280 },
+  statsRow:          { flexDirection: 'row', margin: 12, backgroundColor: '#F9FAFB', borderRadius: 16, padding: 16 },
+  statCard:          { flex: 1, alignItems: 'center', gap: 4 },
+  statDivider:       { width: 1, backgroundColor: '#E5E7EB' },
+  statLabel:         { fontSize: 12, color: '#9CA3AF' },
+  statValue:         { fontSize: 16, fontWeight: '800', color: '#111827' },
+  warningBanner:     { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 8, backgroundColor: '#FFFBEB', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#FDE68A' },
+  warningBannerText: { fontSize: 14, fontWeight: '600', color: '#92400E', flex: 1 },
+  partsCard:         { margin: 12, backgroundColor: '#fff', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#F3F4F6' },
+  retryBtn:          { margin: 12, borderWidth: 1.5, borderColor: '#E5E7EB', borderRadius: 16, paddingVertical: 12, alignItems: 'center', marginBottom: 40 },
+  retryBtnText:      { fontSize: 14, fontWeight: '600', color: '#374151' },
 });
