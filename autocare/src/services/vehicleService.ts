@@ -1,7 +1,7 @@
 import { apiClient } from './apiClient';
 import * as SecureStore from 'expo-secure-store';
 
-// Map đúng với response API 1 (list xe)
+
 export interface Vehicle {
   id: string;
   licensePlate: string;
@@ -14,7 +14,7 @@ export interface Vehicle {
   parts: null;
 }
 
-// Map đúng với response API 2 (detail xe — có parts)
+
 export interface PartServiceHistory {
   id: string;
   serviceDate: string;
@@ -76,7 +76,7 @@ interface ApiResponse<T> {
 }
 
 export const vehicleService = {
-  // API 1: lấy danh sách xe theo userId
+  
   getVehiclesByUserId: async (userId: string): Promise<Vehicle[]> => {
     const { data } = await apiClient.get<ApiResponse<Vehicle[]>>(
       `/api/v1/vehicles/${userId}`
@@ -84,7 +84,7 @@ export const vehicleService = {
     return data.data;
   },
 
-  // API 2: lấy chi tiết xe theo vehicleId
+  
   getVehicleDetail: async (vehicleId: string): Promise<VehicleDetail> => {
     const { data } = await apiClient.get<ApiResponse<VehicleDetail>>(
       `/api/v1/vehicles/${vehicleId}/detail`

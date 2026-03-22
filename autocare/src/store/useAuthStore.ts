@@ -28,7 +28,10 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ isLoading: true, error: null });
     try {
       const res = await authService.login({ phone, password });
-      set({ user: res.user, isLoggedIn: true });
+      set({
+        user: { id: res.userId, full_name: res.username, phone, email: res.email },
+        isLoggedIn: true,
+      });
     } catch (err: any) {
       const msg =
         err?.response?.data?.message ??

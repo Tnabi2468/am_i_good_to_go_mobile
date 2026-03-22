@@ -13,7 +13,6 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 import { useVehicleStore } from '../store/useVehicleStore';
 import { apiClient } from '../services/apiClient';
 
-// Không cần API key — OSRM + Nominatim hoàn toàn miễn phí
 
 interface Coord { lat: number; lng: number; }
 
@@ -43,7 +42,7 @@ interface TripResult {
   destinationCoord: { latitude: number; longitude: number };
 }
 
-// ── Decode OSRM polyline (cùng format Google) ─────────────────
+
 function decodePolyline(encoded: string): { latitude: number; longitude: number }[] {
   const poly: { latitude: number; longitude: number }[] = [];
   let index = 0, lat = 0, lng = 0;
@@ -243,11 +242,11 @@ export default function TripPlannerScreen() {
     }, 50);
 
     try {
-      // Origin fallback: TP.HCM nếu chưa chọn
+      
       const oLng = originCoord?.lng ?? 106.7009;
       const oLat = originCoord?.lat ?? 10.7769;
 
-      // ── 1. OSRM — miễn phí, không cần key ───────────────────
+      
       const osrmUrl =
         `https://router.project-osrm.org/route/v1/driving/` +
         `${oLng},${oLat};${destCoord.lng},${destCoord.lat}` +
@@ -269,7 +268,7 @@ export default function TripPlannerScreen() {
 
       const polylineCoords = decodePolyline(route.geometry);
 
-      // ── 2. Gọi BE analyze ────────────────────────────────────
+      
       const beRes  = await apiClient.post('/api/v1/trips/analyze', {
         vehicleId:   selected.id,
         distanceKm,

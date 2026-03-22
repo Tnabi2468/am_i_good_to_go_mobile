@@ -21,7 +21,7 @@ interface Part {
   category: string;
 }
 
-// ── Map ảnh xe upper ─────────────────────────────────────────
+
 const CAR_UPPER: Record<string, any> = {
   'toyota_vios':     require('../../assets/images/home/car_toyota_vios_upper.png'),
   'toyota_fortuner': require('../../assets/images/home/car_toyota_fortuner_upper.png'),
@@ -36,7 +36,7 @@ function getUpperImage(mfr?: string, model?: string) {
   return CAR_UPPER[`${mfr}_${model}`.toLowerCase()] ?? DEFAULT_UPPER;
 }
 
-// ── Circle progress dùng react-native-svg ───────────────────
+
 const R      = 44;
 const STROKE = 6;
 const CIRCUM = 2 * Math.PI * R;
@@ -71,7 +71,7 @@ const cp = StyleSheet.create({
   pct:    { fontSize: 16, fontWeight: '800', color: '#111827' },
 });
 
-// ── Part row với progress bar random ────────────────────────
+
 function PartRow({ name, startDelay }: { name: string; startDelay: number }) {
   const anim = useRef(new Animated.Value(0)).current;
 
@@ -127,7 +127,7 @@ export default function DiagnosticScreen() {
     ? `${detail.model.manufacturerName} ${detail.model.modelName}`
     : '...';
 
-  // ── Load danh sách linh kiện
+  
   useEffect(() => {
     apiClient.get('/api/v1/parts/all')
       .then((res) => {
@@ -135,7 +135,7 @@ export default function DiagnosticScreen() {
         setParts(Array.isArray(data) ? data : []);
       })
       .catch(() => {
-        // Fallback nếu API lỗi
+        
         setParts([
           { partId: 1, partName: 'Dầu động cơ', category: 'engine' },
           { partId: 2, partName: 'Lọc dầu', category: 'engine' },
@@ -146,7 +146,7 @@ export default function DiagnosticScreen() {
       });
   }, []);
 
-  // ── Circle progress: random 2s–4s chạy từ 0 → 100
+  
   useEffect(() => {
     const totalMs = 2000 + Math.random() * 2000; // 2000–4000ms
     const interval = 50;
@@ -159,7 +159,7 @@ export default function DiagnosticScreen() {
 
       if (current >= steps) {
         clearInterval(timer);
-        // Chuyển sang VehicleDetail khi circle xong
+        
         navigation.replace('VehicleDetail', { vehicleId });
       }
     }, interval);
@@ -200,7 +200,7 @@ export default function DiagnosticScreen() {
           <PartRow
             key={p.partId}
             name={p.partName}
-            startDelay={i * 150}   // stagger mỗi row 150ms
+            startDelay={i * 150}
           />
         ))}
 

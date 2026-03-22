@@ -12,7 +12,7 @@ import { Part, VehicleDetail } from '../services/vehicleService';
 
 type RouteProps = RouteProp<RootStackParamList, 'VehicleDetail'>;
 
-// Màu và icon theo category
+
 const CATEGORY_CONFIG: Record<string, { color: string; bg: string; icon: string }> = {
     engine: { color: '#EA580C', bg: '#FFF7ED', icon: 'engine' },
     brake: { color: '#DC2626', bg: '#FEF2F2', icon: 'car-brake-alert' },
@@ -25,9 +25,9 @@ const DEFAULT_CONFIG = { color: '#374151', bg: '#F9FAFB', icon: 'cog-outline' };
 function PartCard({ part }: { part: Part }) {
     const cfg = CATEGORY_CONFIG[part.category] ?? DEFAULT_CONFIG;
 
-    // Tính % đã dùng so với OEM
+    
     const pctKm = Math.min((part.kmSinceLastService / part.oemIntervalKm) * 100, 100);
-    const healthPct = Math.round(100 - pctKm);  // 100% = mới, 0% = quá hạn
+    const healthPct = Math.round(100 - pctKm);
 
     const statusColor = part.isOverdue
         ? '#DC2626'
@@ -126,7 +126,7 @@ export default function VehicleDetailScreen() {
             <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
                 {detail && <CarDiagramSection detail={detail} />}
 
-                {/* Km + trạng thái */}
+                
                 <View style={s.kmRow}>
                     <Text style={s.kmText}>
                         {detail?.currentKm.toLocaleString('vi-VN')} km
@@ -168,7 +168,7 @@ export default function VehicleDetailScreen() {
     );
 }
 
-// ── Styles màn hình chính
+
 const s = StyleSheet.create({
     safe: { flex: 1, backgroundColor: '#F5F5F5' },
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, paddingVertical: 12, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
@@ -225,10 +225,10 @@ function getUpperImage(mfr?: string, model?: string) {
     return CAR_UPPER[`${mfr}_${model}`.toLowerCase()] ?? DEFAULT_UPPER;
 }
 
-// ── Vị trí 5 linh kiện trên ảnh xe chụp từ trên xuống ───────
-// x, y: % so với container (0–100). Xe đầu hướng lên trên.
-// side: label hiển thị bên trái hay phải
-// row: thứ tự xếp label trên mỗi bên (0 = cao nhất)
+
+
+
+
 interface PartPin {
     x: number;
     y: number;
@@ -237,15 +237,15 @@ interface PartPin {
 }
 
 const PART_PINS: Record<string, PartPin> = {
-    'Dầu động cơ': { x: 42, y: 28, side: 'left', row: 0 },  // khoang máy, trái
-    'Lọc dầu': { x: 55, y: 33, side: 'left', row: 1 },  // khoang máy, phải hơn
-    'Má phanh trước': { x: 28, y: 24, side: 'left', row: 2 },  // bánh trước trái
-    'Lọc gió động cơ': { x: 62, y: 24, side: 'right', row: 0 },  // khoang máy bên phải
-    'Bugi': { x: 50, y: 38, side: 'right', row: 1 },  // giữa khoang máy
+    'Dầu động cơ': { x: 42, y: 28, side: 'left', row: 0 },
+    'Lọc dầu': { x: 55, y: 33, side: 'left', row: 1 },
+    'Má phanh trước': { x: 28, y: 24, side: 'left', row: 2 },
+    'Lọc gió động cơ': { x: 62, y: 24, side: 'right', row: 0 },
+    'Bugi': { x: 50, y: 38, side: 'right', row: 1 },
 };
 
 
-// ── Tính màu + score từ data part ────────────────────────────
+
 function getPartScore(part: Part) {
     const raw = Math.round((1 - part.kmSinceLastService / part.oemIntervalKm) * 10);
     const score = Math.max(0, Math.min(10, raw));
@@ -255,7 +255,7 @@ function getPartScore(part: Part) {
     return { score, color };
 }
 
-// ── Component chính ───────────────────────────────────────────
+
 function CarDiagramSection({ detail }: { detail: VehicleDetail }) {
   const { width: SCREEN_W } = useWindowDimensions();
 

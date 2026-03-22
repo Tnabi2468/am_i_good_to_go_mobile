@@ -77,7 +77,7 @@ export default function MainTabs() {
         }}
       />
 
-      {/* Settings — floating lên cao */}
+      
       <Tab.Screen
         name="Settings"
         component={SettingsScreen}

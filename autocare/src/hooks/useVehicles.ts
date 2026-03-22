@@ -10,7 +10,7 @@ export const useVehicles = () => {
 
   const query = useQuery({
     queryKey: ['vehicles'],
-    // Thay getMyVehicles → đọc user_id rồi gọi getVehiclesByUserId
+    
     queryFn: async () => {
       const userId = await SecureStore.getItemAsync('user_id');
       if (!userId) throw new Error('Chưa đăng nhập');
@@ -26,7 +26,7 @@ export const useVehicles = () => {
   return query;
 };
 
-// Thay usePartsHealth → useVehicleDetail (gọi API 2 /detail)
+
 export const useVehicleDetail = (vehicleId: string | undefined) =>
   useQuery({
     queryKey: ['vehicle-detail', vehicleId],

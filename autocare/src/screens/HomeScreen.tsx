@@ -50,7 +50,7 @@ const VEH_W = CARD_TOTAL * (3 / 5) - CARD_GAP / 2;
 const WAL_W = CARD_TOTAL * (2 / 5) - CARD_GAP / 2;
 
 const CAR_IMAGES: Record<string, any> = {
-  // Format: `${manufacturerName}_${modelName}` viết thường, khoảng trắng → _
+  
   'toyota_vios': require('../../assets/images/home/car_toyota_vios.png'),
   'toyota_fortuner': require('../../assets/images/home/car_toyota_fortuner.png'),
   'toyota_supra': require('../../assets/images/home/car_toyota_supra.png'),
@@ -60,7 +60,7 @@ const CAR_IMAGES: Record<string, any> = {
 
 const DEFAULT_CAR = require('../../assets/images/home/car_toyota_supra.png');
 
-// Hàm lấy ảnh theo model
+
 function getCarImage(manufacturerName?: string, modelName?: string) {
   if (!manufacturerName || !modelName) return DEFAULT_CAR;
   const key = `${manufacturerName}_${modelName}`.toLowerCase();
@@ -140,7 +140,7 @@ export default function HomeScreen() {
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
-  // React Query cache — không gọi API mới nếu vehicleId đã được fetch
+  
   const { data: detail } = useVehicleDetail(selected?.id);
   const overdueCount = detail?.parts?.filter((p) => p.isOverdue).length ?? 0;
 
@@ -148,17 +148,17 @@ export default function HomeScreen() {
     ? `${detail.model.manufacturerName} ${detail.model.modelName}`
     : selected?.licensePlate ?? 'Xe của tôi';
 
-  // FlatList ref để scroll programmatically khi chọn từ dropdown
+  
   const flatRef = useRef<FlatList<Vehicle>>(null);
   const activeIndex = vehicles.findIndex((v) => v.id === selected?.id);
 
-  // Khi scroll FlatList dừng → cập nhật xe đang chọn
+  
   const onSlideEnd = (e: any) => {
     const index = Math.round(e.nativeEvent.contentOffset.x / VEH_W);
     if (vehicles[index]) selectVehicle(vehicles[index]);
   };
 
-  // Khi chọn từ dropdown → scroll FlatList đến đúng vị trí
+  
   const onDropdownSelect = (v: Vehicle) => {
     selectVehicle(v);
     const idx = vehicles.findIndex((x) => x.id === v.id);
@@ -247,7 +247,7 @@ export default function HomeScreen() {
             </Pressable>
           </View>
 
-          {/* Khối ví */}
+          
           <View style={s.walletCard}>
             <Text style={s.walletTitle}>Ví Tasco</Text>
             <Text style={s.walletAmount}>300.000đ</Text>
@@ -282,7 +282,7 @@ export default function HomeScreen() {
 
       </ScrollView>
 
-      {/* ── RESCUE BANNER sát trên tab bar ─────────────── */}
+      
       <View style={s.rescueWrap}>
         <Image source={ASSETS.rescueBanner} style={s.rescueImg} resizeMode="cover" />
         <Pressable style={s.fab}>
